@@ -603,14 +603,14 @@ class DocumentManagementConsole {
                         </div>
                         <div class="sidebar-footer">
                             <component v-if="extensions.sidebar_actions" :is="extensions.sidebar_actions"></component>
-                            <template v-if="!provider">
-                            <button v-if="!trash_mode" class="btn btn-default" @click="quick_edit_doc(selected_doc)">
+                            <template v-if="!provider || selected_doc.use_native_actions">
+                            <button v-if="!trash_mode && !selected_doc.use_native_actions" class="btn btn-default" @click="quick_edit_doc(selected_doc)">
                                 <i class="fa fa-pencil"></i> ${__('Quick Edit')}
                             </button>
                             <button v-if="!trash_mode" class="btn btn-default" @click="upload_new_version(selected_doc)">
                                 <i class="fa fa-upload"></i> ${__('Upload New Version')}
                             </button>
-                            <button v-if="!trash_mode" class="btn btn-default" @click="view_ocr_text(selected_doc)">
+                            <button v-if="!trash_mode && !selected_doc.use_native_actions" class="btn btn-default" @click="view_ocr_text(selected_doc)">
                                 <i class="fa fa-align-left"></i> ${__('View OCR Text')}
                             </button>
                             <button v-if="!trash_mode" class="btn btn-copy-link" @click="copy_link(selected_doc)">
@@ -625,7 +625,7 @@ class DocumentManagementConsole {
                             <button v-if="!trash_mode && is_office(selected_doc.original_file) && !is_pdf(selected_doc.document_file)" class="btn btn-generate" @click="force_pdf(selected_doc.name)">
                                 <i class="fa fa-refresh"></i> ${__('Generate PDF (LibreOffice)')}
                             </button>
-                            <button v-if="!trash_mode" class="btn btn-open" @click="open_doc(selected_doc.name)">
+                            <button v-if="!trash_mode && !selected_doc.use_native_actions" class="btn btn-open" @click="open_doc(selected_doc.name)">
                                 <i class="fa fa-external-link"></i> ${__('Open in Frappe')}
                             </button>
                             <button v-if="!trash_mode" class="btn btn-danger" @click="trash_one(selected_doc.name)">
@@ -1353,7 +1353,11 @@ class DocumentManagementConsole {
                                     );
                                     frappe.show_alert({message: __('New version uploaded'), indicator: 'green'});
                                     fetch_documents(false);
-                                    fetch_versions(doc.name);
+                                    if (doc.use_native_actions && selected_doc.value?.name === doc.name) {
+                                        select_doc({name: doc.name});
+                                    } else {
+                                        fetch_versions(doc.name);
+                                    }
                                 } catch (err) {
                                     frappe.msgprint(err?.message || __('File upload failed.'));
                                 }
@@ -1654,8 +1658,9 @@ class DocumentManagementConsole {
                 };
 
                 const manage_share_links = (doc) => {
-                    if (!doc || (provider && !adapter?.share_methods)) return;
-                    frappe.document_management.helpers.manage_share_links(doc, adapter?.share_methods);
+                    const methods = doc?.use_native_actions ? undefined : adapter?.share_methods;
+                    if (!doc || (provider && !doc.use_native_actions && !methods)) return;
+                    frappe.document_management.helpers.manage_share_links(doc, methods);
                 };
 
                 const force_pdf = (doc_name) => {
@@ -1768,7 +1773,8 @@ class DocumentManagementConsole {
 
                 const adapter = provider?.setup({
                     Vue, documents, categories, tags, selected_doc, loading, filters, view_mode, is_fullscreen,
-                    manage_share_links, sort_by, current_page, total_documents, has_more, page_size
+                    manage_share_links, open_native_upload: () => { show_upload_modal.value = true; },
+                    load_text_preview, sort_by, current_page, total_documents, has_more, page_size
                 });
                 const extensions = adapter?.components || {};
                 const hide_empty_state = adapter?.hide_empty_state || false;

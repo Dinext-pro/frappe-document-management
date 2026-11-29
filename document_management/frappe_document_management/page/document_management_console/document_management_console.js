@@ -666,7 +666,9 @@ class DocumentManagementConsole {
                                 <button class="pc-modal-close" @click="close_upload_modal"><i class="fa fa-times"></i></button>
                             </div>
                             <div class="pc-modal-body">
-                                <div class="pc-drop-zone"
+                                <button v-if="has_file_picker" type="button" class="btn btn-default"
+                                        :disabled="is_uploading" @click="select_native_files">${__('Upload')}</button>
+                                <div v-else class="pc-drop-zone"
                                      @dragover.prevent="dragover = true"
                                      @dragleave.prevent="dragover = false"
                                      @drop.prevent="handle_drop"
@@ -1343,12 +1345,19 @@ class DocumentManagementConsole {
                     dialog.show();
                 };
 
-                const upload_new_version = (doc) => {
+                const pick_native_files = async (multiple) => {
+                    try {
+                        return await adapter.pick_files({multiple});
+                    } catch (err) {
+                        frappe.msgprint(err?.message || __('File upload failed.'));
+                        return [];
+                    }
+                };
+                const select_native_files = async () => add_files(await pick_native_files(true));
+
+                const upload_new_version = async (doc) => {
                     if (!doc) return;
-                    const input = document.createElement('input');
-                    input.type = 'file';
-                    input.onchange = () => {
-                        const file = input.files?.[0];
+                    const prompt_version = (file) => {
                         if (!file) return;
                         frappe.prompt(
                             [{fieldname: 'change_log', fieldtype: 'Small Text', label: __('Change Log / Notes'), default: 'Uploaded new version'}],
@@ -1377,6 +1386,14 @@ class DocumentManagementConsole {
                             __('Upload New Version')
                         );
                     };
+                    if (adapter?.pick_files) {
+                        const [file] = await pick_native_files(false);
+                        prompt_version(file);
+                        return;
+                    }
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.onchange = () => prompt_version(input.files?.[0]);
                     input.click();
                 };
 
@@ -1857,6 +1874,7 @@ class DocumentManagementConsole {
                     is_pdf, is_img, is_office, is_txt, is_md, text_preview_content, loading_text_preview, highlight_text, render_markdown, handle_markdown_click,
                     get_icon, get_icon_class, get_file_type, get_tag_style,
                     format_date, open_party,
+                    has_file_picker: Boolean(adapter?.pick_files), select_native_files,
                     show_upload_modal, upload_form, dragover, is_uploading, close_upload_modal, handle_drop, handle_file_select, remove_file, submit_upload
                 };
             }

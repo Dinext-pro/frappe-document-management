@@ -113,10 +113,16 @@ class DocumentManagementConsole {
                                 <button v-if="filters.categories.length" class="btn-clear-categories" @click="clear_categories">${__('Clear')}</button>
                             </div>
                             <div class="categories-dropdown-list">
-                                <label v-for="cat in categories" :key="cat.name" class="category-filter-item">
-                                    <input type="checkbox" :value="cat.name" v-model="filters.categories" @change="fetch_documents(true)" />
-                                    <span class="category-name">{{ cat.name }}</span>
-                                </label>
+                                <div v-for="cat in categories" :key="cat.name" class="filter-option-row">
+                                    <label class="category-filter-item">
+                                        <input type="checkbox" :value="cat.name" v-model="filters.categories" @change="fetch_documents(true)" />
+                                        <span class="category-name">{{ cat.name }}</span>
+                                    </label>
+                                    <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                        filter-kind="category" :item="cat" :close="toggle_category_dropdown"></component>
+                                </div>
+                                <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                    filter-kind="category" :close="toggle_category_dropdown"></component>
                             </div>
                         </div>
                     </div>
@@ -162,11 +168,17 @@ class DocumentManagementConsole {
                                 <button v-if="filters.tags.length" class="btn-clear-tags" @click="clear_tags">${__('Clear')}</button>
                             </div>
                             <div class="tags-dropdown-list">
-                                <label v-for="tag in tags" :key="tag.name" class="tag-filter-item">
-                                    <input type="checkbox" :value="tag.name" v-model="filters.tags" @change="fetch_documents(true)" />
-                                    <span class="tag-color-indicator" :style="{ backgroundColor: tag.color || '#ccc' }"></span>
-                                    <span class="tag-name">{{ tag.name }}</span>
-                                </label>
+                                <div v-for="tag in tags" :key="tag.name" class="filter-option-row">
+                                    <label class="tag-filter-item">
+                                        <input type="checkbox" :value="tag.name" v-model="filters.tags" @change="fetch_documents(true)" />
+                                        <span class="tag-color-indicator" :style="{ backgroundColor: tag.color || '#ccc' }"></span>
+                                        <span class="tag-name">{{ tag.name }}</span>
+                                    </label>
+                                    <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                        filter-kind="tag" :item="tag" :close="toggle_tag_dropdown"></component>
+                                </div>
+                                <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                    filter-kind="tag" :close="toggle_tag_dropdown"></component>
                             </div>
                         </div>
                     </div>

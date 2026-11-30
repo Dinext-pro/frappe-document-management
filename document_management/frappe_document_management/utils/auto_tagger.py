@@ -43,7 +43,7 @@ def apply_auto_tags(doc, extracted_text):
         if algorithm == "Auto (Machine Learning)":
             continue
 
-        if not pattern:
+        if not pattern or not pattern.strip():
             continue
 
         if algorithm == "Exact match":

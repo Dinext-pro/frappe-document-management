@@ -40,9 +40,6 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 20
-    env:
-      CI_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
-      CI_REDIS_PORT: ${{ job.services.redis.ports[6379] }}
     outputs:
       compatibility: ${{ steps.compatibility.outcome }}
       cypress: ${{ steps.cypress.outcome }}
@@ -61,11 +58,15 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq jq mariadb-client libmariadb-dev libmariadb-dev-compat \
             libffi-dev libldap2-dev libsasl2-dev redis-tools ghostscript tesseract-ocr \
-            tesseract-ocr-rus poppler-utils libreoffice-writer
+            tesseract-ocr-rus poppler-utils libreoffice-writer xvfb xauth libgtk-3-0t64 \
+            libnss3 libgbm1 libasound2t64
           python -m pip install 'frappe-bench==5.32.0'
           npm install --global yarn@1.22.22
       - name: Install the exact Document Management tree on Frappe v15
         id: compatibility
+        env:
+          CI_DB_PORT: ${{ job.services.mariadb.ports['3306'] }}
+          CI_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
         run: bash .github/ci/accept-document-management.sh compatibility
       - name: Run the standalone console Cypress tests
         id: cypress

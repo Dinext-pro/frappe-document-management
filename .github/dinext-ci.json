@@ -1,0 +1,7 @@
+{
+  "app": "document_management",
+  "package_dir": "document_management",
+  "mode": "repository",
+  "gitflow": true,
+  "frontend_tests": false
+}

@@ -20,7 +20,7 @@ case "${1:-}" in
     git -C "$source_dir" archive HEAD | tar -xf - -C apps/document_management
     torch_cpu='torch==2.16.0+cpu'
     env/bin/pip install --index-url https://download.pytorch.org/whl/cpu "$torch_cpu"
-    env/bin/pip install -e apps/document_management "$torch_cpu"
+    env/bin/pip install -e apps/frappe -e apps/document_management "$torch_cpu"
     env/bin/pip check
     printf '\n%s\n' document_management >> sites/apps.txt
     for role in cache queue socketio; do

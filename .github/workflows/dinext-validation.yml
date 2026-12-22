@@ -1,0 +1,47 @@
+name: Dinext validation
+on:
+  workflow_call: {}
+  push:
+    tags: ['v*', 'dinext/**']
+    branches: ['dinext/main/v15']
+  pull_request:
+    branches: ['dinext/main/v15']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-context:
+    name: Tag source context
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Verify native tag context
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          test "$GITHUB_REF" = "refs/tags/$GITHUB_REF_NAME"
+  validation:
+    name: Validation
+    uses: Dinext-pro/dinext-common/.github/workflows/dinext-reusable.yml@ebf810420404d802ecd1d11bf5f331dd70ebe492
+    with:
+      support_ref: ebf810420404d802ecd1d11bf5f331dd70ebe492
+      mode: repository
+      frontend_tests: false
+
+  standalone:
+    uses: ./.github/workflows/ci.yml
+
+  app-unit-tests:
+    name: App unit tests
+    needs: standalone
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the standalone Python and JavaScript suites
+        run: test "${{ needs.standalone.result }}" = success
+
+  acceptance:
+    name: Acceptance
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/dinext-acceptance.yml

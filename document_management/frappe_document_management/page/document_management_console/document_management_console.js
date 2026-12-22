@@ -113,10 +113,16 @@ class DocumentManagementConsole {
                                 <button v-if="filters.categories.length" class="btn-clear-categories" @click="clear_categories">${__('Clear')}</button>
                             </div>
                             <div class="categories-dropdown-list">
-                                <label v-for="cat in categories" :key="cat.name" class="category-filter-item">
-                                    <input type="checkbox" :value="cat.name" v-model="filters.categories" @change="fetch_documents(true)" />
-                                    <span class="category-name">{{ cat.name }}</span>
-                                </label>
+                                <div v-for="cat in categories" :key="cat.name" class="filter-option-row">
+                                    <label class="category-filter-item">
+                                        <input type="checkbox" :value="cat.name" v-model="filters.categories" @change="fetch_documents(true)" />
+                                        <span class="category-name">{{ cat.name }}</span>
+                                    </label>
+                                    <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                        filter-kind="category" :item="cat" :close="toggle_category_dropdown"></component>
+                                </div>
+                                <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                    filter-kind="category" :close="toggle_category_dropdown"></component>
                             </div>
                         </div>
                     </div>
@@ -162,11 +168,17 @@ class DocumentManagementConsole {
                                 <button v-if="filters.tags.length" class="btn-clear-tags" @click="clear_tags">${__('Clear')}</button>
                             </div>
                             <div class="tags-dropdown-list">
-                                <label v-for="tag in tags" :key="tag.name" class="tag-filter-item">
-                                    <input type="checkbox" :value="tag.name" v-model="filters.tags" @change="fetch_documents(true)" />
-                                    <span class="tag-color-indicator" :style="{ backgroundColor: tag.color || '#ccc' }"></span>
-                                    <span class="tag-name">{{ tag.name }}</span>
-                                </label>
+                                <div v-for="tag in tags" :key="tag.name" class="filter-option-row">
+                                    <label class="tag-filter-item">
+                                        <input type="checkbox" :value="tag.name" v-model="filters.tags" @change="fetch_documents(true)" />
+                                        <span class="tag-color-indicator" :style="{ backgroundColor: tag.color || '#ccc' }"></span>
+                                        <span class="tag-name">{{ tag.name }}</span>
+                                    </label>
+                                    <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                        filter-kind="tag" :item="tag" :close="toggle_tag_dropdown"></component>
+                                </div>
+                                <component v-if="extensions.filter_dropdown_actions" :is="extensions.filter_dropdown_actions"
+                                    filter-kind="tag" :close="toggle_tag_dropdown"></component>
                             </div>
                         </div>
                     </div>
@@ -603,14 +615,14 @@ class DocumentManagementConsole {
                         </div>
                         <div class="sidebar-footer">
                             <component v-if="extensions.sidebar_actions" :is="extensions.sidebar_actions"></component>
-                            <template v-if="!provider">
-                            <button v-if="!trash_mode" class="btn btn-default" @click="quick_edit_doc(selected_doc)">
+                            <template v-if="!provider || selected_doc.use_native_actions">
+                            <button v-if="!trash_mode && !selected_doc.use_native_actions" class="btn btn-default" @click="quick_edit_doc(selected_doc)">
                                 <i class="fa fa-pencil"></i> ${__('Quick Edit')}
                             </button>
                             <button v-if="!trash_mode" class="btn btn-default" @click="upload_new_version(selected_doc)">
                                 <i class="fa fa-upload"></i> ${__('Upload New Version')}
                             </button>
-                            <button v-if="!trash_mode" class="btn btn-default" @click="view_ocr_text(selected_doc)">
+                            <button v-if="!trash_mode && !selected_doc.use_native_actions" class="btn btn-default" @click="view_ocr_text(selected_doc)">
                                 <i class="fa fa-align-left"></i> ${__('View OCR Text')}
                             </button>
                             <button v-if="!trash_mode" class="btn btn-copy-link" @click="copy_link(selected_doc)">
@@ -625,7 +637,7 @@ class DocumentManagementConsole {
                             <button v-if="!trash_mode && is_office(selected_doc.original_file) && !is_pdf(selected_doc.document_file)" class="btn btn-generate" @click="force_pdf(selected_doc.name)">
                                 <i class="fa fa-refresh"></i> ${__('Generate PDF (LibreOffice)')}
                             </button>
-                            <button v-if="!trash_mode" class="btn btn-open" @click="open_doc(selected_doc.name)">
+                            <button v-if="!trash_mode && !selected_doc.use_native_actions" class="btn btn-open" @click="open_doc(selected_doc.name)">
                                 <i class="fa fa-external-link"></i> ${__('Open in Frappe')}
                             </button>
                             <button v-if="!trash_mode" class="btn btn-danger" @click="trash_one(selected_doc.name)">
@@ -654,7 +666,9 @@ class DocumentManagementConsole {
                                 <button class="pc-modal-close" @click="close_upload_modal"><i class="fa fa-times"></i></button>
                             </div>
                             <div class="pc-modal-body">
-                                <div class="pc-drop-zone"
+                                <button v-if="has_file_picker" type="button" class="btn btn-default"
+                                        :disabled="is_uploading" @click="select_native_files">${__('Upload')}</button>
+                                <div v-else class="pc-drop-zone"
                                      @dragover.prevent="dragover = true"
                                      @dragleave.prevent="dragover = false"
                                      @drop.prevent="handle_drop"
@@ -1331,12 +1345,19 @@ class DocumentManagementConsole {
                     dialog.show();
                 };
 
-                const upload_new_version = (doc) => {
+                const pick_native_files = async (multiple) => {
+                    try {
+                        return await adapter.pick_files({multiple});
+                    } catch (err) {
+                        frappe.msgprint(err?.message || __('File upload failed.'));
+                        return [];
+                    }
+                };
+                const select_native_files = async () => add_files(await pick_native_files(true));
+
+                const upload_new_version = async (doc) => {
                     if (!doc) return;
-                    const input = document.createElement('input');
-                    input.type = 'file';
-                    input.onchange = () => {
-                        const file = input.files?.[0];
+                    const prompt_version = (file) => {
                         if (!file) return;
                         frappe.prompt(
                             [{fieldname: 'change_log', fieldtype: 'Small Text', label: __('Change Log / Notes'), default: 'Uploaded new version'}],
@@ -1353,7 +1374,11 @@ class DocumentManagementConsole {
                                     );
                                     frappe.show_alert({message: __('New version uploaded'), indicator: 'green'});
                                     fetch_documents(false);
-                                    fetch_versions(doc.name);
+                                    if (doc.use_native_actions && selected_doc.value?.name === doc.name) {
+                                        select_doc({name: doc.name});
+                                    } else {
+                                        fetch_versions(doc.name);
+                                    }
                                 } catch (err) {
                                     frappe.msgprint(err?.message || __('File upload failed.'));
                                 }
@@ -1361,6 +1386,14 @@ class DocumentManagementConsole {
                             __('Upload New Version')
                         );
                     };
+                    if (adapter?.pick_files) {
+                        const [file] = await pick_native_files(false);
+                        prompt_version(file);
+                        return;
+                    }
+                    const input = document.createElement('input');
+                    input.type = 'file';
+                    input.onchange = () => prompt_version(input.files?.[0]);
                     input.click();
                 };
 
@@ -1654,122 +1687,9 @@ class DocumentManagementConsole {
                 };
 
                 const manage_share_links = (doc) => {
-                    if (!doc || (provider && !adapter?.share_methods)) return;
-                    const share_methods = adapter?.share_methods;
-                    const dialog = new frappe.ui.Dialog({
-                        title: __('External share links'),
-                        fields: [
-                            {
-                                fieldname: 'expiration_days',
-                                fieldtype: 'Int',
-                                label: __('Expiration (days)'),
-                                default: 7,
-                                reqd: 1
-                            },
-                            {
-                                fieldname: 'file_version',
-                                fieldtype: 'Select',
-                                label: __('File version'),
-                                options: 'Original\nSearchable PDF',
-                                default: share_methods ? 'Searchable PDF' : 'Original',
-                                reqd: 1
-                            },
-                            {
-                                fieldname: 'hide_download_button',
-                                fieldtype: 'Check',
-                                label: __('Hide download button')
-                            },
-                            {
-                                fieldname: 'max_views',
-                                fieldtype: 'Int',
-                                non_negative: 1,
-                                label: __('Maximum views (0 = unlimited)'),
-                                default: 0
-                            },
-                            {
-                                fieldname: 'passcode',
-                                fieldtype: 'Password',
-                                label: __('Passcode (optional, min 4 chars)')
-                            },
-                            {
-                                fieldname: 'created_link',
-                                fieldtype: 'Data',
-                                label: __('Created share link'),
-                                hidden: 1
-                            },
-                            {
-                                fieldname: 'links_html',
-                                fieldtype: 'HTML',
-                                label: __('Existing links')
-                            }
-                        ],
-                        primary_action_label: __('Create and copy link'),
-                        primary_action: (values) => {
-                            frappe.call({
-                                method: share_methods?.create || 'document_management.frappe_document_management.utils.document_sharing.create_share_link',
-                                args: {
-                                    document: doc.name,
-                                    ...(share_methods ? { revision: doc.revision } : {}),
-                                    expiration_days: values.expiration_days,
-                                    file_version: values.file_version,
-                                    hide_download_button: values.hide_download_button ? 1 : 0,
-                                    max_views: values.max_views || 0,
-                                    passcode: values.passcode || null
-                                },
-                                callback: async (r) => {
-                                    if (r.exc || !r.message?.url) return;
-                                    const url = r.message.url;
-                                    dialog.set_df_property('created_link', 'hidden', 0);
-                                    await dialog.set_value('created_link', url);
-                                    const input = dialog.fields_dict.created_link.$input.get(0);
-                                    input.readOnly = true;
-                                    load_links();
-                                    try {
-                                        await navigator.clipboard.writeText(url);
-                                        frappe.show_alert({message: __('Share link copied to clipboard'), indicator: 'green'});
-                                    } catch {
-                                        input.focus();
-                                        input.select();
-                                    }
-                                }
-                            });
-                        }
-                    });
-                    const load_links = () => {
-                        frappe.call({
-                            method: share_methods?.list || 'document_management.frappe_document_management.utils.document_sharing.get_share_links',
-                            args: {document: doc.name},
-                            callback: (r) => {
-                                const links = r.message || [];
-                                const wrapper = dialog.fields_dict.links_html.$wrapper;
-                                if (!links.length) {
-                                    wrapper.html(`<p class="text-muted">${__('No share links created.')}</p>`);
-                                    return;
-                                }
-                                wrapper.html(links.map((link) => {
-                                    const views = Number(link.access_count || 0);
-                                    const maxV = Number(link.max_views || 0);
-                                    const viewsLabel = maxV > 0 ? `${views}/${maxV}` : `${views}`;
-                                    const lockBadge = link.has_passcode ? ' · <i class="fa fa-lock"></i>' : '';
-                                    return `
-                                    <div class="share-link-row" style="display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border-color);">
-                                        <span>${frappe.utils.escape_html(link.file_version)} · ${frappe.datetime.str_to_user(link.expires_at)} · ${viewsLabel} ${__('views')}${lockBadge} · ${link.enabled ? __('Active') : __('Revoked')}</span>
-                                        ${link.enabled ? `<button class="btn btn-xs btn-danger revoke-share-link" data-name="${frappe.utils.escape_html(link.name)}">${__('Revoke')}</button>` : ''}
-                                    </div>
-                                `;
-                                }).join(''));
-                                wrapper.find('.revoke-share-link').on('click', function() {
-                                    frappe.call({
-                                        method: share_methods?.revoke || 'document_management.frappe_document_management.utils.document_sharing.revoke_share_link',
-                                        args: {name: this.dataset.name},
-                                        callback: load_links
-                                    });
-                                });
-                            }
-                        });
-                    };
-                    dialog.show();
-                    load_links();
+                    const methods = doc?.use_native_actions ? undefined : adapter?.share_methods;
+                    if (!doc || (provider && !doc.use_native_actions && !methods)) return;
+                    frappe.document_management.helpers.manage_share_links(doc, methods);
                 };
 
                 const force_pdf = (doc_name) => {
@@ -1882,7 +1802,8 @@ class DocumentManagementConsole {
 
                 const adapter = provider?.setup({
                     Vue, documents, categories, tags, selected_doc, loading, filters, view_mode, is_fullscreen,
-                    manage_share_links, sort_by, current_page, total_documents, has_more, page_size
+                    manage_share_links, open_native_upload: () => { show_upload_modal.value = true; },
+                    load_text_preview, sort_by, current_page, total_documents, has_more, page_size
                 });
                 const extensions = adapter?.components || {};
                 const hide_empty_state = adapter?.hide_empty_state || false;
@@ -1953,6 +1874,7 @@ class DocumentManagementConsole {
                     is_pdf, is_img, is_office, is_txt, is_md, text_preview_content, loading_text_preview, highlight_text, render_markdown, handle_markdown_click,
                     get_icon, get_icon_class, get_file_type, get_tag_style,
                     format_date, open_party,
+                    has_file_picker: Boolean(adapter?.pick_files), select_native_files,
                     show_upload_modal, upload_form, dragover, is_uploading, close_upload_modal, handle_drop, handle_file_select, remove_file, submit_upload
                 };
             }

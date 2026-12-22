@@ -1081,7 +1081,7 @@
     gap: 14px;
 }
 
-.skeleton-card {
+.paperless-app .skeleton-card {
     background: var(--pc-bg-card);
     border: 1px solid var(--pc-border);
     border-radius: var(--pc-radius-lg);

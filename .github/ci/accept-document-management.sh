@@ -33,13 +33,17 @@ case "${1:-}" in
     bench --site "$site" install-app document_management
     bench --site "$site" migrate
     bench --site "$site" execute frappe.get_installed_apps | jq -e 'sort == ["document_management", "frappe"]'
+    # Complete the browser fixture with the same setup path as a normal Desk login.
+    bench --site "$site" execute frappe.desk.page.setup_wizard.setup_wizard.setup_complete \
+      --args '[{"enable_telemetry": 0}]'
+    bench --site "$site" execute frappe.is_setup_complete | jq -e '. == true'
     bench build --apps frappe,document_management
     ;;
   cypress)
     printf '%s\n' "127.0.0.1 $site" | sudo tee -a /etc/hosts >/dev/null
     (
       cd "$bench_path"
-      exec bench serve --port 18080
+      exec bench --site "$site" serve --port 18080 --noreload
     ) > "$RUNNER_TEMP/document-management-server.log" 2>&1 &
     bench_pid=$!
     trap 'kill "$bench_pid" 2>/dev/null || true' EXIT
@@ -51,7 +55,10 @@ case "${1:-}" in
       sleep 1
     done
     curl --silent --fail --max-time 5 "$url/api/method/ping" | jq -e '.message == "pong"'
-    CYPRESS_adminPassword="$admin_password" npx --yes cypress@13.17.0 run --config "baseUrl=$url"
+    if ! CYPRESS_adminPassword="$admin_password" npx --yes cypress@13.17.0 run --config "baseUrl=$url"; then
+      tail -n 100 "$RUNNER_TEMP/document-management-server.log"
+      exit 1
+    fi
     ;;
   *)
     exit 2
